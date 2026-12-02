@@ -364,10 +364,9 @@ packages:
   gg_local_package_dependencies:
     dependency: "direct main"
     description:
-      name: gg_local_package_dependencies
-      sha256: c97f5ca94dd143cb852e887275f8dcc14f956d8d00c6624469f0dde412bef8f9
-      url: "https://pub.dev"
-    source: hosted
+      path: "../gg_local_package_dependencies"
+      relative: true
+    source: path
     version: "4.2.4"
   gg_localize_refs:
     dependency: "direct main"
@@ -396,10 +395,9 @@ packages:
   gg_multi_core:
     dependency: "direct main"
     description:
-      name: gg_multi_core
-      sha256: b599ef31bfef08d0702c2678de622be6a4d4dac2b8fa83828d8f3538c5c0f193
-      url: "https://pub.dev"
-    source: hosted
+      path: "../gg_multi_core"
+      relative: true
+    source: path
     version: "4.20.2"
   gg_one:
     dependency: "direct main"
@@ -410,12 +408,11 @@ packages:
     source: hosted
     version: "14.4.13"
   gg_one_commit:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: gg_one_commit
-      sha256: "1ee0ba2f1126f5ace86f4b57dcabf0b5891e59e6f4617b03469bae0a15a4793f"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../gg_one_commit"
+      relative: true
+    source: path
     version: "2.12.0"
   gg_one_core:
     dependency: transitive
@@ -426,12 +423,11 @@ packages:
     source: hosted
     version: "2.20.0"
   gg_one_do_publish:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: gg_one_do_publish
-      sha256: "4dfa4ac40ad0a1f930e87dce10fa1640d296dde66a4083ead5aba599aba2c8b7"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../gg_one_do_publish"
+      relative: true
+    source: path
     version: "2.13.0"
   gg_one_merge:
     dependency: transitive
@@ -482,12 +478,11 @@ packages:
     source: hosted
     version: "3.5.0"
   gg_version:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: gg_version
-      sha256: "1dfe456d4e50075c188b2a86f8a2d0affc78762130975e5f772b546da6373589"
-      url: "https://pub.dev"
-    source: hosted
+      path: "../gg_version"
+      relative: true
+    source: path
     version: "5.7.3"
   glob:
     dependency: transitive
