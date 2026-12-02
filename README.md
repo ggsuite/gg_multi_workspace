@@ -56,6 +56,24 @@ When gg cannot see a dependency — most likely a private repository you
 have no access to — or cannot list an organization, it says so, with the
 probable cause and what to try (`gh auth status`, `gh repo view …`).
 
+### Repos without a manifest
+
+A git repository without `pubspec.yaml` and `package.json` — a Helm chart,
+say — is a ticket repo like any other: `do add` puts it into `ticket.json`
+and the `.code-workspace`, and the ticket commands commit, push, review and
+publish it (a release is a git tag). It has no references to localize, and
+nothing depends on it. Only a manifest directly in the repo counts: a
+`package.json` that names no package (a tooling-only one) does not, and a
+monorepo whose manifests sit in sub folders is a repo without a manifest
+too — it is committed and pushed, and a publish only tags it.
+
+`do add` fails — instead of reporting success — for every named repo that
+does not end up among the ticket repos, and names the cause and what to
+do: not in the ocean, a hidden folder, a folder that is no git repository
+and has no manifest, a ticket folder holding another repository, or a
+package name another ticket repo already has. What a pattern, `--all` or
+`--org` selects is skipped with a warning instead.
+
 ### Debugging across the repos of a ticket
 
 The `.code-workspace` of a ticket ships a launch configuration

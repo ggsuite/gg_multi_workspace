@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart';
 import 'package:gg_multi_workspace/src/backend/git_attributes.dart';
 import 'package:gg_status_printer/gg_status_printer.dart';
 import 'package:path/path.dart' as path;
@@ -35,9 +36,11 @@ void main() {
       return processResult;
     }
 
-    Future<void> callInstall(Directory dir) => installGitattributes(
+    // Installs into the repos the ticket commands list below [dir].
+    Future<void> callInstall(Directory dir) async => installGitattributes(
       directory: dir,
       ggLog: ggLog,
+      nodes: await SortedProcessingList(ggLog: ggLog).get(directory: dir),
       processRunner: fakeRunner,
     );
 
@@ -121,6 +124,25 @@ void main() {
         contains(
           '✓ Ensured .gitattributes for all repositories in ticket TICKG.',
         ),
+      );
+    });
+
+    test('takes the ticket repos the caller lists', () async {
+      final nodes = await SortedProcessingList(ggLog: ggLog)
+          .get(directory: ticketDir);
+      final onlyB = nodes.where((n) => n.name == 'B').toList();
+
+      await installGitattributes(
+        directory: ticketDir,
+        ggLog: ggLog,
+        nodes: onlyB,
+        processRunner: fakeRunner,
+      );
+
+      expect(processWorkingDirs, [path.join(ticketDir.path, 'B')]);
+      expect(
+        File(path.join(ticketDir.path, 'A', '.gitattributes')).existsSync(),
+        isFalse,
       );
     });
 
@@ -264,14 +286,17 @@ void main() {
       expect(processCalls, hasLength(2));
     });
 
-    test('falls back to the real Process.run and list by default', () async {
-      // An empty ticket exercises the default runner/list wiring without
-      // actually spawning git.
+    test('falls back to the real Process.run by default', () async {
+      // An empty ticket exercises the default runner without spawning git.
       final emptyTicket = Directory(path.join(ticketsDir.path, 'EMPTY2'))
         ..createSync();
 
       await expectLater(
-        installGitattributes(directory: emptyTicket, ggLog: ggLog),
+        installGitattributes(
+          directory: emptyTicket,
+          ggLog: ggLog,
+          nodes: const <Node>[],
+        ),
         completes,
       );
       expect(messages, contains('⚠️ No repos in this ticket'));

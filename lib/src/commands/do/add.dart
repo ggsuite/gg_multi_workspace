@@ -56,6 +56,20 @@ class _PlannedDep {
   final String manifestPath;
 }
 
+/// What became of one repo `gg do add` was to copy into the ticket.
+class _CopyOutcome {
+  _CopyOutcome({this.ticketDir, this.copied = false, this.refusal});
+
+  /// Its ticket folder; null when the ocean lacks it or it was refused.
+  final Directory? ticketDir;
+
+  /// Whether this run copied it into [ticketDir].
+  final bool copied;
+
+  /// Why the repo the ocean holds was not copied, with the next step.
+  final String? refusal;
+}
+
 /// The names in [oceanRepoNames] that [target] selects when read as a regular
 /// expression, sorted so a run is reproducible.
 ///
@@ -416,6 +430,7 @@ class AddCommand extends Command<dynamic> {
     // A target may select several ocean repos at once — »ds_.+« adds every
     // repository whose name starts with »ds_«. Expanded only now: the
     // migrations above decide which folders the ocean has.
+    final namedTargets = targets.toSet();
     targets = _expandTargetPatterns(targets);
 
     // If not in a ticket workspace: keep original behaviour (no graph logic).
@@ -573,18 +588,23 @@ class AddCommand extends Command<dynamic> {
       );
     }
 
+    // Folder names, not package names: the copy step locates repos by them.
+    final betweenNames = betweenNodes.map(
+      (n) => path.basename(n.directory.path),
+    );
+
     await _copyAndLocalize(
       ticketPath: ticketPath,
-      repoNames: <String>{
-        ...requestedRepoNames,
-        // Use the directory name, not the (primary) package name: for a
-        // cross-language bridge repo the Dart package name differs from the
-        // folder name, and the copy step locates repos by folder name.
-        ...betweenNodes.map((n) => path.basename(n.directory.path)),
-      },
+      repoNames: <String>{...requestedRepoNames, ...betweenNames},
       repoUrls: requestedRepoUrls,
       verbose: verbose,
       localize: localize,
+      // What a pattern, --all or --org selected may be no repo: not strict.
+      strict: {
+        ...betweenNames,
+        for (final target in targets)
+          if (namedTargets.contains(target)) ?extractRepoName(target),
+      },
     );
 
     ggLog(cDetail('✔ Successfully added repos'));
@@ -779,25 +799,36 @@ class AddCommand extends Command<dynamic> {
   }
 
   // ...........................................................................
-  /// Copies [repoNames] from the ocean into the ticket at [ticketPath],
-  /// rewrites the ticket's config files and localizes the whole ticket —
-  /// or, without [localize], only rewrites its `ticket.json`.
+  /// Copies [repoNames] into the ticket at [ticketPath], writes its config
+  /// files and localizes it, unless not to [localize]. Throws for a [strict]
+  /// one (default: all) that is no ticket repo then; the others only warn.
   Future<void> _copyAndLocalize({
     required String ticketPath,
     required Set<String> repoNames,
     required Map<String, String> repoUrls,
     required bool verbose,
     required bool localize,
+    Set<String>? strict,
   }) async {
     final ticketDir = Directory(ticketPath);
     final GgLog taskLog = verbose ? ggLog : <String>[].add;
 
-    final copiedDirs = await _copyReposToTicket(
+    final outcomes = await _copyReposToTicket(
       ticketPath: ticketPath,
       repoNames: repoNames,
       repoUrls: repoUrls,
       ggLog: taskLog,
       reportLog: ggLog,
+    );
+    final copiedDirs = <String>{
+      for (final outcome in outcomes.values)
+        if (outcome.copied) outcome.ticketDir!.path,
+    };
+
+    // The ticket repos, listed once: nothing below adds or removes one.
+    final nodes = await _sortedProcessingList.get(
+      directory: ticketDir,
+      ggLog: taskLog,
     );
 
     // Taken before gg writes anything: what is dirty now is the user's.
@@ -812,7 +843,13 @@ class AddCommand extends Command<dynamic> {
       message: 'Writing project config files',
       ggLog: ggLog,
       dark: true,
-    ).run(() => _writeProjectConfigFiles(ticketDir: ticketDir, ggLog: taskLog));
+    ).run(
+      () => _writeProjectConfigFiles(
+        ticketDir: ticketDir,
+        nodes: nodes,
+        ggLog: taskLog,
+      ),
+    );
 
     // Finally localize the references of the whole ticket in one pass.
     if (localize) {
@@ -823,6 +860,7 @@ class AddCommand extends Command<dynamic> {
       ).run(
         () => _localizeTicket(
           ticketDir: ticketDir,
+          nodes: nodes,
           baseline: baseline,
           copiedDirs: copiedDirs,
           ggLog: taskLog,
@@ -831,10 +869,144 @@ class AddCommand extends Command<dynamic> {
     } else {
       // Without localization the ticket description is still kept current — it
       // describes which repos the ticket holds, not how they reference another.
-      await _writeTicketJson(ticketDir: ticketDir, ggLog: taskLog);
+      await _writeTicketJson(
+        ticketDir: ticketDir,
+        nodes: nodes,
+        ggLog: taskLog,
+      );
       await _installDependencies(copiedDirs: copiedDirs, ggLog: taskLog);
       ggLog(cDetail('Skip localizing references (--no-localize).'));
     }
+
+    // A repo the ticket commands do not list was not added.
+    _throwUnlessInTicket(
+      ticketPath: ticketPath,
+      nodes: nodes,
+      outcomes: outcomes,
+      strict: strict ?? repoNames,
+    );
+  }
+
+  // ...........................................................................
+  /// Throws when a repo of [outcomes] is none of the ticket repos [nodes],
+  /// naming why and what to do for each; only the [strict] ones throw.
+  void _throwUnlessInTicket({
+    required String ticketPath,
+    required List<Node> nodes,
+    required Map<String, _CopyOutcome> outcomes,
+    required Set<String> strict,
+  }) {
+    bool isListed(Directory dir) =>
+        nodes.any((node) => path.equals(node.directory.path, dir.path));
+
+    final missing = <String>[];
+    for (final MapEntry(key: name, value: outcome) in outcomes.entries) {
+      final dir = outcome.ticketDir;
+      if (dir != null && isListed(dir)) {
+        continue;
+      }
+      final why = outcome.refusal ?? _whyNot(name, dir, nodes, ticketPath);
+      if (!strict.contains(name)) {
+        ggLog(cWarn('Skipped $name: $why'));
+        continue;
+      }
+      missing.add(name);
+      ggLog(cError('✗ $name is no repo of the ticket: ') + why);
+    }
+    if (missing.isEmpty) {
+      return;
+    }
+
+    throw Exception(
+      cError('Could not add ${(missing..sort()).join(', ')} to the ticket.'),
+    );
+  }
+
+  // ...........................................................................
+  /// Why the repo [name] in the ticket folder [dir] is none of the ticket
+  /// repos [nodes] of [ticketPath], and what to do.
+  String _whyNot(
+    String name,
+    Directory? dir,
+    List<Node> nodes,
+    String ticketPath,
+  ) {
+    if (dir == null) {
+      return 'the ocean has no repository $name. Check the name, or add the '
+          'repository by its url: gg do add <url>';
+    }
+
+    String rel(Directory d) =>
+        RepoFolderResolver.relativePath(workspacePath: ticketPath, repoDir: d);
+    final names = <String>{
+      path.basename(dir.path),
+      ...RepoFolderResolver.packageNames(dir),
+    };
+    for (final rival in nodes) {
+      final taken = rival.aliases.where(names.contains);
+      if (taken.isNotEmpty) {
+        final rename = isGitOnlyRepo(dir)
+            ? 'Rename the package in ${rel(rival.directory)}'
+            : 'Rename one of the two packages';
+        return 'its name ${taken.first} is taken by ${rel(rival.directory)}. '
+            '$rename, or move ${rel(dir)} out of the ticket';
+      }
+    }
+
+    return '${_noRepo('the ticket folder ${rel(dir)}')}. Move it out of the '
+        'ticket, then run gg do add $name again';
+  }
+
+  // ...........................................................................
+  /// The reason not to copy the ocean repo [srcDir] to [destDir], which
+  /// holds files already when [destTaken], or null.
+  String? _refusalToCopy({
+    required String repoName,
+    required Directory srcDir,
+    required Directory destDir,
+    required bool destTaken,
+    required String ticketPath,
+  }) {
+    final ocean = path.relative(
+      srcDir.path,
+      from: path.dirname(oceanWorkspacePath),
+    );
+    if (path.basename(srcDir.path).startsWith('.')) {
+      return '$ocean is a hidden folder, which the ticket commands skip. '
+          'Work on it in the ocean instead of in a ticket';
+    }
+    if (destTaken) {
+      if (_sameRepository(srcDir, destDir)) {
+        return null;
+      }
+      final ticket = path.relative(destDir.path, from: ticketPath);
+      return 'the ticket folder $ticket holds another repository than '
+          '$ocean. Move it out of the ticket, then run gg do add $repoName '
+          'again';
+    }
+    if (!RepoFolderResolver.isRepoDir(srcDir)) {
+      return '${_noRepo(ocean)}. Clone it into the ocean again with '
+          'gg do add $repoName --force';
+    }
+    return null;
+  }
+
+  // ...........................................................................
+  /// Says that [folder] holds no repository a ticket command would list.
+  static String _noRepo(String folder) =>
+      '$folder is no git repository and has no pubspec.yaml or package.json '
+      'naming a package';
+
+  // ...........................................................................
+  /// Whether [a] and [b] are checkouts of one repository: the same remote, or
+  /// none for both.
+  static bool _sameRepository(Directory a, Directory b) {
+    String? identity(Directory dir) {
+      final url = RepoFolderResolver.remoteUrl(dir);
+      return url == null ? null : RepoFolderResolver.urlIdentity(url) ?? url;
+    }
+
+    return identity(a) == identity(b);
   }
 
   /// Installs the dependencies of the repos copied now — several at a time
@@ -1478,10 +1650,10 @@ class AddCommand extends Command<dynamic> {
     return null;
   }
 
-  /// Copies all [repoNames] from ocean into the ticket at [ticketPath] and
-  /// returns the paths of the repos copied now. Up to [maxParallel] in
-  /// parallel; status via [reportLog], verbose via [ggLog].
-  Future<Set<String>> _copyReposToTicket({
+  /// Copies [repoNames] from the ocean into the ticket at [ticketPath], up to
+  /// [maxParallel] at once, and returns what became of each; status via
+  /// [reportLog], verbose via [ggLog].
+  Future<Map<String, _CopyOutcome>> _copyReposToTicket({
     required String ticketPath,
     required Set<String> repoNames,
     required Map<String, String> repoUrls,
@@ -1492,7 +1664,7 @@ class AddCommand extends Command<dynamic> {
     // Each copy starts with a fetch: as many as a remote takes at once.
     maxParallel ??= gg.GgParallelism.network;
     final queue = repoNames.toList();
-    final copiedDirs = <String>{};
+    final outcomes = <String, _CopyOutcome>{};
     var nextIndex = 0;
 
     Future<void> worker() async {
@@ -1503,21 +1675,16 @@ class AddCommand extends Command<dynamic> {
         }
         index = nextIndex++;
         final repoName = queue[index];
-        final (:found, :copiedDir) = await _copyRepoToTicket(
+        final outcome = outcomes[repoName] = await _copyRepoToTicket(
           repoName: repoName,
           repoUrl: repoUrls[repoName],
           ticketPath: ticketPath,
           ggLog: ggLog,
         );
-        if (copiedDir != null) {
-          copiedDirs.add(copiedDir.path);
-        }
-        // Without the check a repository that never made it into the ticket
-        // would still be reported as added — the verbose-only log below is
-        // invisible in a normal run.
-        if (found) {
+        // A refused repo is reported once all of them are in place.
+        if (outcome.ticketDir != null) {
           reportLog(cDetail('  ✓ $repoName'));
-        } else {
+        } else if (outcome.refusal == null) {
           reportLog(cError('  ✗ $repoName not found in ocean.'));
         }
       }
@@ -1528,16 +1695,13 @@ class AddCommand extends Command<dynamic> {
     ];
 
     await Future.wait(workers);
-    return copiedDirs;
+    return outcomes;
   }
 
-  /// Copies the repository from the ocean to the [ticketPath] but neither
-  /// localizes it nor installs its dependencies — [_copyAndLocalize] does,
+  /// Copies the repository from the ocean to the [ticketPath], unless
+  /// [_refusalToCopy] refuses it; [_copyAndLocalize] localizes and installs
   /// once all repos are in place.
-  ///
-  /// `found` is false when the repository is not in the ocean at all;
-  /// `copiedDir` is its ticket folder when it was copied now.
-  Future<({bool found, Directory? copiedDir})> _copyRepoToTicket({
+  Future<_CopyOutcome> _copyRepoToTicket({
     required String repoName,
     required String? repoUrl,
     required String ticketPath,
@@ -1559,7 +1723,7 @@ class AddCommand extends Command<dynamic> {
         );
     if (srcDir == null) {
       ggLog(cError('Repository $repoName not found in ocean.'));
-      return (found: false, copiedDir: null);
+      return _CopyOutcome();
     }
 
     // The ticket holds its repos flat — it only falls back to an organization
@@ -1574,9 +1738,20 @@ class AddCommand extends Command<dynamic> {
         repoName: path.basename(srcDir.path),
       ),
     );
-    if (destDir.existsSync() && destDir.listSync().isNotEmpty) {
+    final destTaken = destDir.existsSync() && destDir.listSync().isNotEmpty;
+    final refusal = _refusalToCopy(
+      repoName: repoName,
+      srcDir: srcDir,
+      destDir: destDir,
+      destTaken: destTaken,
+      ticketPath: ticketPath,
+    );
+    if (refusal != null) {
+      return _CopyOutcome(refusal: refusal);
+    }
+    if (destTaken) {
       ggLog(darkGray('$repoName already exists in ticket workspace.'));
-      return (found: true, copiedDir: null);
+      return _CopyOutcome(ticketDir: destDir);
     }
 
     await _prepareOceanRepositoryForCopy(
@@ -1598,7 +1773,7 @@ class AddCommand extends Command<dynamic> {
     }
 
     ggLog(cDetail('Added repository $repoName to ticket workspace.'));
-    return (found: true, copiedDir: destDir);
+    return _CopyOutcome(ticketDir: destDir, copied: true);
   }
 
   /// Prepares the ocean repository state before copying it into a ticket.
@@ -1850,24 +2025,17 @@ class AddCommand extends Command<dynamic> {
     );
   }
 
-  /// Writes the ticket description next to the repos. It is overwritten on
-  /// every `do add`, keeping the repo list current, and it stays local: no
-  /// repo carries it, so it is never committed and never pushed.
-  ///
-  /// Returns the repositories of the ticket in processing order, or an empty
-  /// list when the ticket holds none.
-  Future<List<Node>> _writeTicketJson({
+  /// Writes the description of the ticket repos [nodes] next to them, anew on
+  /// every `do add`. It stays local: no repo carries it, so it is never
+  /// committed and never pushed.
+  Future<void> _writeTicketJson({
     required Directory ticketDir,
+    required List<Node> nodes,
     required GgLog ggLog,
   }) async {
-    final nodes = await _sortedProcessingList.get(
-      directory: ticketDir,
-      ggLog: ggLog,
-    );
-
     if (nodes.isEmpty) {
       ggLog(cWarn('⚠️ No repos in this ticket'));
-      return nodes;
+      return;
     }
 
     final repoDirs = nodes.map((n) => n.directory).toList();
@@ -1875,8 +2043,6 @@ class AddCommand extends Command<dynamic> {
       ticketDir,
       buildTicketJson(ticketDir: ticketDir, repoDirs: repoDirs),
     );
-
-    return nodes;
   }
 
   /// Brings the references between all ticket repos in sync (sorted order)
@@ -1892,11 +2058,12 @@ class AddCommand extends Command<dynamic> {
   /// every git dependency the lock file does not cover yet.
   Future<void> _localizeTicket({
     required Directory ticketDir,
+    required List<Node> nodes,
     required Map<String, RepoBaseline> baseline,
     required Set<String> copiedDirs,
     required GgLog ggLog,
   }) async {
-    final nodes = await _writeTicketJson(ticketDir: ticketDir, ggLog: ggLog);
+    await _writeTicketJson(ticketDir: ticketDir, nodes: nodes, ggLog: ggLog);
     if (nodes.isEmpty) {
       return;
     }
@@ -1929,16 +2096,11 @@ class AddCommand extends Command<dynamic> {
   }
 
   /// Rewrites the VS Code `.code-workspace` file for the given [ticketDir]
-  /// with one folder entry per repository in the ticket.
-  Future<void> _rewriteCodeWorkspace({
+  /// with one folder entry per ticket repository of [nodes].
+  void _rewriteCodeWorkspace({
     required Directory ticketDir,
-    required GgLog ggLog,
-  }) async {
-    final nodes = await _sortedProcessingList.get(
-      directory: ticketDir,
-      ggLog: ggLog,
-    );
-
+    required List<Node> nodes,
+  }) {
     // The entries are relative to the ticket root, so a repo inside an
     // organization folder is listed as `<org>/<repo>`.
     final folderPaths = <String>{
@@ -1969,14 +2131,10 @@ class AddCommand extends Command<dynamic> {
   /// ticket; the `#gg:` commit that follows picks the lock file up.
   Future<void> _writeProjectConfigFiles({
     required Directory ticketDir,
+    required List<Node> nodes,
     required GgLog ggLog,
   }) async {
-    await _rewriteCodeWorkspace(ticketDir: ticketDir, ggLog: ggLog);
-
-    final nodes = await _sortedProcessingList.get(
-      directory: ticketDir,
-      ggLog: ggLog,
-    );
+    _rewriteCodeWorkspace(ticketDir: ticketDir, nodes: nodes);
 
     for (final node in nodes) {
       removeLegacyGitHooks(repoDir: node.directory, ggLog: ggLog);
@@ -1986,7 +2144,7 @@ class AddCommand extends Command<dynamic> {
     await installGitattributes(
       directory: ticketDir,
       ggLog: ggLog,
-      sortedProcessingList: _sortedProcessingList,
+      nodes: nodes,
       processRunner: processRunner,
     );
   }

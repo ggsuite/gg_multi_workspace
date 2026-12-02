@@ -219,6 +219,23 @@ void main() {
       }
     });
 
+    /// Runs [args] with [commandRunner] and expects `gg do add` to refuse
+    /// [names]: a folder without `.git` and without a manifest is no repo.
+    Future<void> expectRefused(
+      CommandRunner<void> commandRunner,
+      List<String> args,
+      String names,
+    ) => expectLater(
+      commandRunner.run(args),
+      throwsA(
+        isA<Exception>().having(
+          (e) => rmControls('$e'),
+          'message',
+          contains('Could not add $names to the ticket.'),
+        ),
+      ),
+    );
+
     group('a renamed repository', () {
       /// Writes a pubspec into [dir] that declares `ggsuite/xyz`.
       void declareXyz(Directory dir) {
@@ -1695,6 +1712,7 @@ version: 1.0.0
       final oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
         ..createSync(recursive: true);
       File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+      Directory(path.join(oceanRepoDir.path, '.git')).createSync();
 
       final ticketDir = Directory(
         path.join(tempDir.path, ggMultiLegacyTicketFolder, 'TICKET_DIRTY'),
@@ -1762,6 +1780,7 @@ version: 1.0.0
       final oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
         ..createSync(recursive: true);
       File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+      Directory(path.join(oceanRepoDir.path, '.git')).createSync();
 
       final ticketDir = Directory(
         path.join(
@@ -1872,6 +1891,7 @@ version: 1.0.0
       final oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
         ..createSync(recursive: true);
       File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+      Directory(path.join(oceanRepoDir.path, '.git')).createSync();
 
       final ticketDir = Directory(
         path.join(tempDir.path, ggMultiLegacyTicketFolder, 'TICKET_PULL_FAIL'),
@@ -1984,7 +2004,32 @@ version: 1.0.0
           ),
         );
 
+      // The copy is a git repo without a manifest, and listed as one.
+      when(
+        () => mockSorted.get(
+          directory: any(named: 'directory'),
+          ggLog: any(named: 'ggLog'),
+        ),
+      ).thenAnswer(
+        (_) async => [
+          Node(
+            name: repoName,
+            directory: Directory(path.join(ticketDir.path, repoName)),
+            manifest: GitOnlyPackageManifest.example(name: repoName),
+          ),
+        ],
+      );
+      when(
+        () => mockProc(
+          'git',
+          ['config', 'merge.ours.driver', 'true'],
+          workingDirectory: any(named: 'workingDirectory'),
+          runInShell: any(named: 'runInShell'),
+        ),
+      ).thenAnswer((_) async => ProcessResult(0, 0, '', ''));
+
       await localRunner.run(['add', '--verbose', repoName]);
+      expect(logMessages.last, '✔ Successfully added repos');
 
       final copied = Directory(path.join(ticketDir.path, repoName));
       expect(copied.existsSync(), isTrue);
@@ -2028,11 +2073,24 @@ version: 1.0.0
         path.join(tempDir.path, ggMultiLegacyTicketFolder, 'TICKET-MISSING'),
       )..createSync(recursive: true);
       createRunner(executionPath: ticketDir.path);
-      await runner.run(['add', '--verbose', 'nonexistent']);
+      await expectRefused(runner, [
+        'add',
+        '--verbose',
+        'nonexistent',
+      ], 'nonexistent');
       expect(
         logMessages,
         contains('Repository nonexistent not found in ocean.'),
       );
+      expect(
+        logMessages,
+        contains(
+          '✗ nonexistent is no repo of the ticket: the ocean has no '
+          'repository nonexistent. Check the name, or add the repository by '
+          'its url: gg do add <url>',
+        ),
+      );
+      expect(logMessages, isNot(contains('✔ Successfully added repos')));
     });
 
     test('logs already exists in ticket workspace if copied before', () async {
@@ -2049,7 +2107,16 @@ version: 1.0.0
       destination.createSync(recursive: true);
       File(path.join(destination.path, 'foo.txt')).writeAsStringSync('hi');
 
-      await runner.run(['add', '--verbose', repoName]);
+      await expectRefused(runner, ['add', '--verbose', repoName], repoName);
+      expect(
+        logMessages,
+        contains(
+          '✗ $repoName is no repo of the ticket: the ticket folder $repoName '
+          'is no git repository and has no pubspec.yaml or package.json '
+          'naming a package. Move it out of the ticket, then run gg do add '
+          '$repoName again',
+        ),
+      );
 
       expect(
         logMessages,
@@ -2063,6 +2130,8 @@ version: 1.0.0
       final repoDir = Directory(path.join(oceanWorkspacePath, repoName))
         ..createSync(recursive: true);
       File(path.join(repoDir.path, 'dummy.txt')).writeAsStringSync('data');
+      File(path.join(repoDir.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: $repoName\nversion: 1.0.0\n');
 
       final ticketDir = Directory(
         path.join(tempDir.path, ggMultiLegacyTicketFolder, 'TICKET-FAIL'),
@@ -2089,9 +2158,22 @@ version: 1.0.0
         ),
       );
 
-      createRunner(executionPath: ticketDir.path, systemCommit: mockDoCommit);
+      createRunner(
+        executionPath: ticketDir.path,
+        systemCommit: mockDoCommit,
+        localizeRefs: FailingChangeRefsToLocal(ggLog: ggLog, failing: repoName),
+      );
 
-      await runner.run(['add', repoName]);
+      await expectLater(
+        runner.run(['add', repoName]),
+        throwsA(
+          isA<Exception>().having(
+            (e) => rmControls('$e'),
+            'message',
+            contains('Failed to localize the refs of $repoName'),
+          ),
+        ),
+      );
 
       verifyNever(
         () => mockDoCommit.commit(
@@ -4132,6 +4214,7 @@ version: 1.0.0
       final repoDir = Directory(path.join(oceanWorkspacePath, repoName))
         ..createSync(recursive: true);
       File(path.join(repoDir.path, 'file.txt')).writeAsStringSync('x');
+      Directory(path.join(repoDir.path, '.git')).createSync();
 
       final ticketDir = Directory(
         path.join(tempDir.path, ggMultiLegacyTicketFolder, 'T-DFG'),
@@ -4152,7 +4235,7 @@ version: 1.0.0
           any(),
           any(),
           workingDirectory: any(named: 'workingDirectory'),
-          runInShell: true,
+          runInShell: any(named: 'runInShell'),
         ),
       ).thenAnswer((_) async => ProcessResult(1, 0, '', ''));
 
@@ -4171,6 +4254,7 @@ version: 1.0.0
         );
 
       await cmdRunner.run(['add', '--transitive', repoName]);
+      expect(logMessages.last, '✔ Successfully added repos');
 
       expect(
         logMessages.any(
@@ -4803,15 +4887,24 @@ version: 1.0.0
         );
 
         // ... the second one, whose flat spot is taken, into its org folder.
-        await runner.run([
+        // It is no ticket repo, though: its package name is taken.
+        await expectRefused(runner, [
           'add',
           '--no-localize',
           'https://github.com/other/gg_foo.git',
-        ]);
+        ], 'gg_foo');
         expect(
           File(path.join(ticketDir.path, 'other', 'gg_foo', 'pubspec.yaml'))
               .existsSync(),
           isTrue,
+        );
+        expect(
+          logMessages,
+          contains(
+            '✗ gg_foo is no repo of the ticket: its name gg_foo is taken by '
+            'gg_foo. Rename one of the two packages, or move '
+            '${path.join('other', 'gg_foo')} out of the ticket',
+          ),
         );
       });
 
@@ -5304,6 +5397,7 @@ version: 1.0.0
         final oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
           ..createSync(recursive: true);
         File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+        Directory(path.join(oceanRepoDir.path, '.git')).createSync();
 
         final mockProc = MockProcessRunner();
         when(
@@ -5354,6 +5448,7 @@ version: 1.0.0
         final oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
           ..createSync(recursive: true);
         File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+        Directory(path.join(oceanRepoDir.path, '.git')).createSync();
 
         // Every git call succeeds except the one asking the remote for its
         // default branch — what an offline machine sees.
@@ -5419,6 +5514,7 @@ version: 1.0.0
           oceanRepoDir = Directory(path.join(oceanWorkspacePath, repoName))
             ..createSync(recursive: true);
           File(path.join(oceanRepoDir.path, 'file.txt')).writeAsStringSync('x');
+          Directory(path.join(oceanRepoDir.path, '.git')).createSync();
         });
 
         test('once: a git that can do it fetches branches, tags and '
@@ -5469,6 +5565,232 @@ version: 1.0.0
             logMessages,
             contains('Refreshed origin/HEAD in $repoName in ocean.'),
           );
+        });
+      });
+    });
+
+    group('a repo without a manifest', () {
+      late Directory ticketDir;
+
+      // Runs git with [args] in [dir] and returns its trimmed output.
+      Future<String> git(Directory dir, List<String> args) async {
+        final result = await Process.run(
+          'git',
+          args,
+          workingDirectory: dir.path,
+        );
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        return '${result.stdout}'.trim();
+      }
+
+      // Creates the ocean repo [name] holding [files], cloned from a bare
+      // origin of its own — a real checkout, as gg clones it.
+      Future<Directory> oceanGitRepo(
+        String name,
+        Map<String, String> files,
+      ) async {
+        final source = Directory(path.join(tempDir.path, 'sources', name))
+          ..createSync(recursive: true);
+        files.forEach(
+          (file, content) =>
+              File(path.join(source.path, file)).writeAsStringSync(content),
+        );
+        await git(source, ['init', '-q', '-b', 'main']);
+        await git(source, ['config', 'user.email', 'test@example.com']);
+        await git(source, ['config', 'user.name', 'Test']);
+        await git(source, ['add', '.']);
+        await git(source, ['commit', '-q', '-m', 'Initial commit']);
+
+        final origin = path.join(tempDir.path, 'origins', '$name.git');
+        await git(tempDir, ['clone', '-q', '--bare', source.path, origin]);
+        final repo = path.join(oceanWorkspacePath, name);
+        await git(tempDir, ['clone', '-q', origin, repo]);
+        await git(Directory(repo), ['config', 'user.email', 'a@example.com']);
+        await git(Directory(repo), ['config', 'user.name', 'Test']);
+        return Directory(repo);
+      }
+
+      // The repositories the ticket.json lists, by name.
+      List<String> ticketJsonRepos() {
+        final json = jsonDecode(
+          File(path.join(ticketDir.path, 'ticket.json')).readAsStringSync(),
+        ) as Map<String, dynamic>;
+        return [
+          for (final repo in json['repositories'] as List<dynamic>)
+            (repo as Map<String, dynamic>)['name'] as String,
+        ];
+      }
+
+      // The folders the ticket's code-workspace lists.
+      List<String> workspaceFolders() {
+        final file = File(
+          path.join(ticketDir.path, 'TICKET_HELM.code-workspace'),
+        );
+        final json = jsonDecode(file.readAsStringSync()) as Map;
+        return [
+          for (final folder in json['folders'] as List<dynamic>)
+            (folder as Map)['path'] as String,
+        ];
+      }
+
+      setUp(() async {
+        ticketDir = Directory(
+          path.join(tempDir.path, ggMultiLegacyTicketFolder, 'TICKET_HELM'),
+        )..createSync(recursive: true);
+        // The ticket branch is created for real.
+        when(() => mockGitCloner.checkoutBranch(any(), any()))
+            .thenAnswer((invocation) async {
+              final [branch as String, repoPath as String] =
+                  invocation.positionalArguments;
+              await git(Directory(repoPath), ['checkout', '-q', '-b', branch]);
+            });
+        await oceanGitRepo('helm_chart', {'Chart.yaml': 'name: helm_chart'});
+        createRunner(executionPath: ticketDir.path);
+      });
+
+      for (final localize in [true, false]) {
+        test('is added to the ticket ${localize ? 'with' : 'without'} '
+            'localizing', () async {
+          await runner.run([
+            'add',
+            if (!localize) '--no-localize',
+            'helm_chart',
+          ]);
+
+          expect(logMessages.last, '✔ Successfully added repos');
+          expect(ticketJsonRepos(), ['helm_chart']);
+          expect(workspaceFolders(), ['helm_chart']);
+          final repo = Directory(path.join(ticketDir.path, 'helm_chart'));
+          expect(
+            await git(repo, ['rev-parse', '--abbrev-ref', 'HEAD']),
+            'TICKET_HELM',
+          );
+          expect(File(path.join(repo.path, 'Chart.yaml')).existsSync(), isTrue);
+        });
+      }
+
+      test('is refused when a package of the ticket has its name', () async {
+        final rival = await gitTicketRepo(
+          ticketDir,
+          'z_dart',
+          'name: helm_chart\nversion: 1.0.0\n',
+        );
+
+        await expectRefused(runner, [
+          'add',
+          '--no-localize',
+          'helm_chart',
+        ], 'helm_chart');
+
+        expect(
+          logMessages,
+          contains(
+            '✗ helm_chart is no repo of the ticket: its name helm_chart is '
+            'taken by ${path.basename(rival.path)}. Rename the package in '
+            'z_dart, or move helm_chart out of the ticket',
+          ),
+        );
+        expect(logMessages, isNot(contains('✔ Successfully added repos')));
+        expect(ticketJsonRepos(), ['z_dart']);
+      });
+
+      test('is added when its package.json names no package', () async {
+        await oceanGitRepo('tooling', {
+          'package.json': '{"private": true, "devDependencies": {}}',
+        });
+
+        await runner.run(['add', '--no-localize', 'tooling']);
+
+        expect(logMessages.last, '✔ Successfully added repos');
+        expect(ticketJsonRepos(), ['tooling']);
+      });
+
+      test('is refused when it sits in a hidden folder', () async {
+        await oceanGitRepo('.github', {'README.md': 'profile'});
+
+        await expectRefused(runner, ['add', '.github'], '.github');
+
+        expect(
+          logMessages,
+          contains(
+            '✗ .github is no repo of the ticket: '
+            '${path.join(ggMultiOceanFolder, '.github')} is a hidden folder, '
+            'which the ticket commands skip. Work on it in the ocean instead '
+            'of in a ticket',
+          ),
+        );
+        expect(
+          Directory(path.join(ticketDir.path, '.github')).existsSync(),
+          isFalse,
+        );
+      });
+
+      test('is refused when the ticket folder of its name holds another '
+          'repo', () async {
+        // The ocean repo has no remote, the ticket's foo has one.
+        final foo = await gitTicketRepo(ticketDir, 'foo', 'name: foo\n');
+        await git(foo, ['remote', 'add', 'origin', 'https://github.com/x/foo']);
+        final ocean = Directory(path.join(oceanWorkspacePath, 'foo'))
+          ..createSync();
+        File(path.join(ocean.path, 'Chart.yaml')).writeAsStringSync('n: f');
+        await git(ocean, ['init', '-q', '-b', 'main']);
+
+        await expectRefused(runner, ['add', '--no-localize', 'foo'], 'foo');
+
+        expect(
+          logMessages,
+          contains(
+            '✗ foo is no repo of the ticket: the ticket folder foo holds '
+            'another repository than ${path.join(ggMultiOceanFolder, 'foo')}. '
+            'Move it out of the ticket, then run gg do add foo again',
+          ),
+        );
+      });
+
+      group('next to a stray folder in the ocean', () {
+        setUp(() {
+          // Neither a git checkout nor a package.
+          Directory(path.join(oceanWorkspacePath, 'stray')).createSync();
+          File(path.join(oceanWorkspacePath, 'stray', 'notes.txt'))
+              .writeAsStringSync('x');
+        });
+
+        final skipped =
+            'Skipped stray: ${path.join(ggMultiOceanFolder, 'stray')} is no '
+            'git repository and has no pubspec.yaml or package.json naming a '
+            'package. Clone it into the ocean again with gg do add stray '
+            '--force';
+
+        for (final args in [
+          ['--all'],
+          ['helm_chart', 'stray.*'],
+        ]) {
+          test('skips it when ${args.join(' ')} selects it', () async {
+            await runner.run(['add', '--no-localize', ...args]);
+
+            expect(logMessages, contains(skipped));
+            expect(logMessages.last, '✔ Successfully added repos');
+            expect(ticketJsonRepos(), ['helm_chart']);
+            expect(
+              Directory(path.join(ticketDir.path, 'stray')).existsSync(),
+              isFalse,
+            );
+          });
+        }
+
+        test('refuses it when it is named', () async {
+          await expectRefused(runner, ['add', 'helm_chart', 'stray'], 'stray');
+
+          expect(
+            logMessages,
+            contains(
+              '✗ stray is no repo of the ticket: '
+              '${path.join(ggMultiOceanFolder, 'stray')} is no git repository '
+              'and has no pubspec.yaml or package.json naming a package. Clone '
+              'it into the ocean again with gg do add stray --force',
+            ),
+          );
+          expect(ticketJsonRepos(), ['helm_chart']);
         });
       });
     });

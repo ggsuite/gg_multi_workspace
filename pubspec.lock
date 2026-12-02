@@ -357,18 +357,18 @@ packages:
     dependency: "direct dev"
     description:
       name: gg_lang
-      sha256: e9c324f3edfcf8414fbec92326acf7ba21d9f6aa9e39094ea52ae76308a674dc
+      sha256: c5586a3209f2f2f320a1248248cfe98bc1ba4ba8f300c92cce5cfc6d6c8fb2ec
       url: "https://pub.dev"
     source: hosted
-    version: "0.8.5"
+    version: "0.9.0"
   gg_local_package_dependencies:
     dependency: "direct main"
     description:
       name: gg_local_package_dependencies
-      sha256: c97f5ca94dd143cb852e887275f8dcc14f956d8d00c6624469f0dde412bef8f9
+      sha256: "137680ca27a9461b4dd9860612f3f27f12c44631b2061f2f1838e43a1453e4da"
       url: "https://pub.dev"
     source: hosted
-    version: "4.2.4"
+    version: "4.3.0"
   gg_localize_refs:
     dependency: "direct main"
     description:
@@ -389,58 +389,58 @@ packages:
     dependency: transitive
     description:
       name: gg_merge
-      sha256: "84b192a3e57c852681a115ed6b0402f4327065e093236868bc961ad0af65e87c"
+      sha256: "2998f73d89dda0252025198985e8570b4b5b88163f4041b481dbf8ecf1f35034"
       url: "https://pub.dev"
     source: hosted
-    version: "3.10.0"
+    version: "3.10.1"
   gg_multi_core:
     dependency: "direct main"
     description:
       name: gg_multi_core
-      sha256: b599ef31bfef08d0702c2678de622be6a4d4dac2b8fa83828d8f3538c5c0f193
+      sha256: ee0eb423832f590a7f81cdb83829f0e7150e01845f5b056a7a2fcfcc18a7a8ec
       url: "https://pub.dev"
     source: hosted
-    version: "4.20.2"
+    version: "4.21.0"
   gg_one:
     dependency: "direct main"
     description:
       name: gg_one
-      sha256: "1008895f5009d217924c77411da90ba0e2fba018c1e97949bb6cb01c6a6a53b6"
+      sha256: b1f9857f2e699215ce057c6ecfcc1dc06fec06f2e3836b607b4cc60cd77a86e7
       url: "https://pub.dev"
     source: hosted
-    version: "14.4.13"
+    version: "14.4.14"
   gg_one_commit:
     dependency: transitive
     description:
       name: gg_one_commit
-      sha256: "1ee0ba2f1126f5ace86f4b57dcabf0b5891e59e6f4617b03469bae0a15a4793f"
+      sha256: "9d9cd7aa256a3f6160f2a31cdee6d6f40b9a7dcaccbc0260851b4de3f4750665"
       url: "https://pub.dev"
     source: hosted
-    version: "2.12.0"
+    version: "2.13.0"
   gg_one_core:
     dependency: transitive
     description:
       name: gg_one_core
-      sha256: "5fade9f261d685c7fb5cfefb66bc1106053863cb3cb53ed1b35e5538ba820774"
+      sha256: "0c38a54d995aba0156879b1cd7548de0d40cd1aca6361cf047095255fe7499ec"
       url: "https://pub.dev"
     source: hosted
-    version: "2.20.0"
+    version: "2.22.0"
   gg_one_do_publish:
     dependency: transitive
     description:
       name: gg_one_do_publish
-      sha256: "4dfa4ac40ad0a1f930e87dce10fa1640d296dde66a4083ead5aba599aba2c8b7"
+      sha256: "79e33db2a85ae491a6760557906c89e6291674d388a5cd6c8c180152b456804f"
       url: "https://pub.dev"
     source: hosted
-    version: "2.13.0"
+    version: "2.14.0"
   gg_one_merge:
     dependency: transitive
     description:
       name: gg_one_merge
-      sha256: "3a35800753aaa35c0f56953ebdcbb6a97570e86114047f1ddf8caae05c2c839c"
+      sha256: "5e0bcadc31aa9685015b3eb9a8c5bb753a159505234933095f1faca19f0a3d88"
       url: "https://pub.dev"
     source: hosted
-    version: "2.7.10"
+    version: "2.7.11"
   gg_process:
     dependency: "direct main"
     description:
@@ -461,10 +461,10 @@ packages:
     dependency: transitive
     description:
       name: gg_publish
-      sha256: "77343fcb5d2cf2f2898681c8d23c7f9f06f555c91aa25b435c5be57799aba63f"
+      sha256: a254a6597b04bd11f970e7f7582f09725abbf874c0c1b4b03ddc958e12eb484c
       url: "https://pub.dev"
     source: hosted
-    version: "4.10.4"
+    version: "4.11.0"
   gg_status_printer:
     dependency: "direct main"
     description:
@@ -477,18 +477,18 @@ packages:
     dependency: transitive
     description:
       name: gg_test
-      sha256: c93590b793d5df7a201a2ed0eaab761493e8e9a2dd0c4aa8f2e909df8f02efb8
+      sha256: "54ef291561f0131c106851a1340d66c11801a66ecb589026a7996001513ac480"
       url: "https://pub.dev"
     source: hosted
-    version: "3.5.0"
+    version: "3.5.1"
   gg_version:
     dependency: transitive
     description:
       name: gg_version
-      sha256: "1dfe456d4e50075c188b2a86f8a2d0affc78762130975e5f772b546da6373589"
+      sha256: "47b4aaffe761f8ba5a477f3066d6d25b21213e2e882d871eaffcba1f90047d5c"
       url: "https://pub.dev"
     source: hosted
-    version: "5.7.3"
+    version: "5.8.0"
   glob:
     dependency: transitive
     description:

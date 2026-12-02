@@ -122,5 +122,49 @@ void main() {
         ),
       );
     });
+
+    group('a git repo without a manifest', () {
+      late Directory helm;
+
+      setUp(() {
+        helm = Directory(path.join(ticketDir.path, 'helm'))..createSync();
+        Directory(path.join(helm.path, '.git')).createSync();
+      });
+
+      test('is skipped with a hint when it has no CLAUDE.md', () async {
+        final runner = CommandRunner<void>('test', 'do claude ticket')
+          ..addCommand(DoClaudeCommand(ggLog: ggLog));
+
+        await runner.run(['claude', '--input', ticketDir.path]);
+
+        final content = File(path.join(ticketDir.path, 'CLAUDE.md'))
+            .readAsStringSync();
+        expect(content, contains('### A Architecture'));
+        expect(content, isNot(contains('### helm Architecture')));
+        expect(
+          messages,
+          contains(
+            'Skipped helm: it has no CLAUDE.md. To describe it, run /init in '
+            'it with claude and execute this command again.',
+          ),
+        );
+        expect(messages.last, 'Execute claude code with:\nclaude');
+      });
+
+      test('is described by its CLAUDE.md', () async {
+        File(path.join(helm.path, 'CLAUDE.md'))
+            .writeAsStringSync('helm architecture details');
+        final runner = CommandRunner<void>('test', 'do claude ticket')
+          ..addCommand(DoClaudeCommand(ggLog: ggLog));
+
+        await runner.run(['claude', '--input', ticketDir.path]);
+
+        final content = File(path.join(ticketDir.path, 'CLAUDE.md'))
+            .readAsStringSync();
+        expect(content, contains('### helm Architecture'));
+        expect(content, contains('helm architecture details'));
+        expect(messages.where((m) => m.startsWith('Skipped')), isEmpty);
+      });
+    });
   });
 }
