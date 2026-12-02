@@ -5,6 +5,7 @@
 ### Changed
 
 - Upgrade the SDK and the DNA and run migrate_doc_structure.dart
+- Take git repositories without a manifest into the ticket and fail instead of reporting success when gg do add cannot add a repo
 
 ## 4.27.2 - 2026-11-26
 

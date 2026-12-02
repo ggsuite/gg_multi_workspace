@@ -111,6 +111,7 @@ Future<void> installGitattributes({
   required Directory directory,
   required GgLog ggLog,
   SortedProcessingList? sortedProcessingList,
+  List<Node>? nodes,
   ProcessRunner? processRunner,
 }) async {
   final list = sortedProcessingList ?? SortedProcessingList(ggLog: ggLog);
@@ -128,16 +129,16 @@ Future<void> installGitattributes({
   final ticketDir = Directory(ticketPath);
   final ticketName = path.basename(ticketDir.path);
 
-  // Collect all repositories in the ticket ----------------------------------
-  final nodes = await list.get(directory: ticketDir, ggLog: ggLog);
+  // Collect all repositories in the ticket, unless the caller has them -----
+  final repos = nodes ?? await list.get(directory: ticketDir, ggLog: ggLog);
 
-  if (nodes.isEmpty) {
+  if (repos.isEmpty) {
     ggLog(cWarn('⚠️ No repos in this ticket'));
     return;
   }
 
   // Ensure .gitattributes and merge.ours driver in each repository ----------
-  for (final node in nodes) {
+  for (final node in repos) {
     final repoDir = node.directory;
     final repoName = path.basename(repoDir.path);
 

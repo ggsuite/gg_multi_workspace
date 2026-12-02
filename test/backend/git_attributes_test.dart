@@ -6,6 +6,7 @@
 
 import 'dart:io';
 
+import 'package:gg_local_package_dependencies/gg_local_package_dependencies.dart';
 import 'package:gg_multi_workspace/src/backend/git_attributes.dart';
 import 'package:gg_status_printer/gg_status_printer.dart';
 import 'package:path/path.dart' as path;
@@ -121,6 +122,25 @@ void main() {
         contains(
           '✓ Ensured .gitattributes for all repositories in ticket TICKG.',
         ),
+      );
+    });
+
+    test('takes the ticket repos the caller lists', () async {
+      final nodes = await SortedProcessingList(ggLog: ggLog)
+          .get(directory: ticketDir);
+      final onlyB = nodes.where((n) => n.name == 'B').toList();
+
+      await installGitattributes(
+        directory: ticketDir,
+        ggLog: ggLog,
+        nodes: onlyB,
+        processRunner: fakeRunner,
+      );
+
+      expect(processWorkingDirs, [path.join(ticketDir.path, 'B')]);
+      expect(
+        File(path.join(ticketDir.path, 'A', '.gitattributes')).existsSync(),
+        isFalse,
       );
     });
 

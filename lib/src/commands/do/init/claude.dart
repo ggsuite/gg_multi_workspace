@@ -54,20 +54,31 @@ class DoClaudeCommand extends DirCommand<void> {
       ggLog: ggLog,
     );
 
-    await GgStatusPrinter<void>(
+    final skipped = await GgStatusPrinter<List<String>>(
       message: 'Creating CLAUDE.md',
       ggLog: ggLog,
       dark: true,
     ).run(() async => _writeClaudeFile(ticketDir: ticketDir, nodes: nodes));
 
+    for (final repoName in skipped) {
+      ggLog(
+        cWarn(
+          'Skipped $repoName: it has no CLAUDE.md. To describe it, run '
+          '/init in it with claude and execute this command again.',
+        ),
+      );
+    }
+
     ggLog(cAction('Execute claude code with:\n') + cCmd('claude'));
   }
 
-  /// Writes the aggregated CLAUDE.md file into [ticketDir].
-  Future<void> _writeClaudeFile({
+  /// Writes the aggregated CLAUDE.md file into [ticketDir] and returns the
+  /// git-only repos left out because they have no CLAUDE.md.
+  Future<List<String>> _writeClaudeFile({
     required Directory ticketDir,
     required List<Node> nodes,
   }) async {
+    final skipped = <String>[];
     final buffer = StringBuffer()
       ..writeln(claudeClaudeMd)
       ..writeln('## Workspace Overview')
@@ -83,6 +94,13 @@ class DoClaudeCommand extends DirCommand<void> {
       final repoDir = node.directory;
       final packageName = path.basename(repoDir.path);
       final claudeFile = File(path.join(repoDir.path, 'CLAUDE.md'));
+
+      // A git-only repo (a Helm chart, …) without CLAUDE.md is left out.
+      if (node.isGitOnly && !claudeFile.existsSync()) {
+        skipped.add(packageName);
+        continue;
+      }
+
       final architectureContent = await _readArchitectureContent(
         claudeFile: claudeFile,
         repoName: packageName,
@@ -114,6 +132,7 @@ class DoClaudeCommand extends DirCommand<void> {
 
     final ticketClaudeFile = File(path.join(ticketDir.path, 'CLAUDE.md'));
     await ticketClaudeFile.writeAsString(buffer.toString());
+    return skipped;
   }
 
   /// Reads the repository CLAUDE.md content or throws when it is missing.
