@@ -36,9 +36,11 @@ void main() {
       return processResult;
     }
 
-    Future<void> callInstall(Directory dir) => installGitattributes(
+    // Installs into the repos the ticket commands list below [dir].
+    Future<void> callInstall(Directory dir) async => installGitattributes(
       directory: dir,
       ggLog: ggLog,
+      nodes: await SortedProcessingList(ggLog: ggLog).get(directory: dir),
       processRunner: fakeRunner,
     );
 
@@ -284,14 +286,17 @@ void main() {
       expect(processCalls, hasLength(2));
     });
 
-    test('falls back to the real Process.run and list by default', () async {
-      // An empty ticket exercises the default runner/list wiring without
-      // actually spawning git.
+    test('falls back to the real Process.run by default', () async {
+      // An empty ticket exercises the default runner without spawning git.
       final emptyTicket = Directory(path.join(ticketsDir.path, 'EMPTY2'))
         ..createSync();
 
       await expectLater(
-        installGitattributes(directory: emptyTicket, ggLog: ggLog),
+        installGitattributes(
+          directory: emptyTicket,
+          ggLog: ggLog,
+          nodes: const <Node>[],
+        ),
         completes,
       );
       expect(messages, contains('⚠️ No repos in this ticket'));

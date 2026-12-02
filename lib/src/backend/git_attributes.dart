@@ -83,8 +83,8 @@ List<String> gitattributesRequiredLinesFor(String repoPath) {
 
 /// Ensures a `.gitattributes` file containing all lines
 /// [gitattributesRequiredLinesFor] returns for the repository exists in every
-/// repository of the ticket [directory] lies in, and that the `merge=ours`
-/// driver is configured locally.
+/// ticket repository of [nodes], and that the `merge=ours` driver is
+/// configured locally. [directory] has to lie in the ticket.
 ///
 /// `gg` refuses to operate (e.g. `gg do commit`) when automatic EOL
 /// conversion is not configured via `.gitattributes`. In addition, the
@@ -110,11 +110,9 @@ List<String> gitattributesRequiredLinesFor(String repoPath) {
 Future<void> installGitattributes({
   required Directory directory,
   required GgLog ggLog,
-  SortedProcessingList? sortedProcessingList,
-  List<Node>? nodes,
+  required List<Node> nodes,
   ProcessRunner? processRunner,
 }) async {
-  final list = sortedProcessingList ?? SortedProcessingList(ggLog: ggLog);
   final runner = processRunner ?? ggRunProcess;
 
   // Detect ticket folder -----------------------------------------------------
@@ -129,16 +127,13 @@ Future<void> installGitattributes({
   final ticketDir = Directory(ticketPath);
   final ticketName = path.basename(ticketDir.path);
 
-  // Collect all repositories in the ticket, unless the caller has them -----
-  final repos = nodes ?? await list.get(directory: ticketDir, ggLog: ggLog);
-
-  if (repos.isEmpty) {
+  if (nodes.isEmpty) {
     ggLog(cWarn('⚠️ No repos in this ticket'));
     return;
   }
 
   // Ensure .gitattributes and merge.ours driver in each repository ----------
-  for (final node in repos) {
+  for (final node in nodes) {
     final repoDir = node.directory;
     final repoName = path.basename(repoDir.path);
 
