@@ -116,13 +116,10 @@ Future<void> installGitattributes({
   final runner = processRunner ?? ggRunProcess;
 
   // Detect ticket folder -----------------------------------------------------
-  final String? ticketPath = WorkspaceUtils.detectTicketPath(
+  final String ticketPath = WorkspaceUtils.requireTicketPath(
     path.absolute(directory.path),
+    ggLog: ggLog,
   );
-  if (ticketPath == null) {
-    ggLog(cAction('Please run this command inside a ticket folder.'));
-    throw Exception(cDetail('Not inside a ticket folder'));
-  }
 
   final ticketDir = Directory(ticketPath);
   final ticketName = path.basename(ticketDir.path);

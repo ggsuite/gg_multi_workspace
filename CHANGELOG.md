@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.28.1 - 2026-12-06
+
+### Changed
+
+- Name a missing ticket folder instead of reporting not inside a ticket
+
 ## 4.28.0 - 2026-12-02
 
 ### Changed
