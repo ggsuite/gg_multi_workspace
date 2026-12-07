@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Reserve the gg command name jira for new repos
+
 ## 4.28.1 - 2026-12-06
 
 ### Changed
