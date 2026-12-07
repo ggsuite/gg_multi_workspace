@@ -143,7 +143,7 @@ class WorkspaceRepoHost extends RepoHost {
 
   /// gg's top-level commands; gg tests it, as gg depends on this package.
   static const ggCommandNames = {
-    'can', 'did', 'do', 'one', 'multi', 'dna', 'run', 'help', 'gg', //
+    'can', 'did', 'do', 'one', 'multi', 'dna', 'jira', 'run', 'help', 'gg', //
   };
 
   // ...........................................................................
