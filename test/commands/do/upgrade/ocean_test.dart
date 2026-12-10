@@ -55,6 +55,16 @@ void main() {
     }
 
     // .........................................................................
+    /// Runs git in [dir] and throws when it fails.
+    Future<String> git(Directory dir, List<String> args) async {
+      final result = await Process.run('git', args, workingDirectory: dir.path);
+      if (result.exitCode != 0) {
+        throw Exception('git ${args.join(' ')}: ${result.stderr}');
+      }
+      return result.stdout.toString().trim();
+    }
+
+    // .........................................................................
     void writeOrganizations(String json) {
       File(path.join(oceanPath, '.organizations')).writeAsStringSync(json);
       OrganizationUtils.clearCache();
@@ -449,6 +459,68 @@ void main() {
         expect(messages.first, 'Exception: locked');
         expect(messages[1], contains('remotes of 1 repo(s)'));
         expect(messages.last, contains('ocean is up to date'));
+      });
+    });
+
+    // .........................................................................
+    group('local work in the ocean', () {
+      /// A real checkout of a bare remote at `<ocean>/ggsuite/<name>`.
+      Future<Directory> realRepo(String name) async {
+        final remote = Directory(path.join(tempDir.path, 'remotes', name))
+          ..createSync(recursive: true);
+        await git(remote, ['init', '--bare', '-b', 'main']);
+        final dir = Directory(path.join(oceanPath, 'ggsuite', name));
+        await git(tempDir, ['clone', remote.path, dir.path]);
+        // Commit and stash need an identity, also where git has none.
+        await git(dir, ['config', 'user.name', 'gg']);
+        await git(dir, ['config', 'user.email', 'gg@example.com']);
+        File(path.join(dir.path, 'README.md')).writeAsStringSync('a');
+        await git(dir, ['add', '.']);
+        await git(dir, ['commit', '-m', 'Initial']);
+        await git(dir, ['push', '-u', 'origin', 'main']);
+        return dir;
+      }
+
+      setUp(() {
+        when(() => gitHub.fetchOrgRepos('ggsuite'))
+            .thenAnswer((_) async => <Repository>[]);
+      });
+
+      test('is stashed and a feature branch is left for main', () async {
+        final dirty = await realRepo('gg_dirty');
+        File(path.join(dirty.path, 'README.md')).writeAsStringSync('b');
+        final feature = await realRepo('gg_feature');
+        await git(feature, ['checkout', '-b', 'feature']);
+
+        await run([]);
+
+        expect(await git(dirty, ['status', '--porcelain']), isEmpty);
+        expect(await git(dirty, ['stash', 'list']), isNotEmpty);
+        expect(
+          await git(feature, ['rev-parse', '--abbrev-ref', 'HEAD']),
+          'main',
+        );
+        expect(
+          messages,
+          containsAll([
+            'Stashed the local changes of ggsuite/gg_dirty',
+            'Switched ggsuite/gg_feature from feature to main',
+          ]),
+        );
+      });
+
+      test('is only reported on a dry run', () async {
+        final dirty = await realRepo('gg_dirty');
+        File(path.join(dirty.path, 'README.md')).writeAsStringSync('b');
+
+        await run(['--dry-run']);
+
+        expect(await git(dirty, ['status', '--porcelain']), isNotEmpty);
+        expect(await git(dirty, ['stash', 'list']), isEmpty);
+        expect(
+          messages,
+          contains('Would stash the local changes of ggsuite/gg_dirty'),
+        );
       });
     });
 

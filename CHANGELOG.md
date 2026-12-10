@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.29.0 - 2026-12-10
+
+### Added
+
+- Add the blog post of the change
+
+### Changed
+
+- Stash local changes in gg do upgrade ocean
+
 ## 4.28.2 - 2026-12-07
 
 ### Changed

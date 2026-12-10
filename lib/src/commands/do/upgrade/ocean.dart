@@ -127,14 +127,16 @@ class UpdateOceanCommand extends Command<void> {
     // Syncing which repositories exist is only half the job: a checkout that
     // lags behind its remote keeps declaring dependencies that were renamed
     // or removed since, and every command reading its manifest reasons about
-    // a state that is gone. A repository carrying local work is never touched
-    // — the run stops instead and names it, because the alternative is
-    // deciding on the user's behalf what happens to that work.
+    // a state that is gone. The ocean is a mirror, not a place to work in:
+    // local changes are stashed — kept, never discarded — and a feature
+    // branch is left for the default branch. Only commits the default branch
+    // has not pushed stop the run, because they cannot be put aside.
     await repoFreshness.updateAll(
       ggLog: ggLog,
       directories: oceanRepos,
       workspacePath: oceanPath,
       dryRun: dryRun,
+      stashChanges: true,
     );
 
     // Now that every checkout is current, the ones a rename left behind are
