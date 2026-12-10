@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Stash local changes in gg do upgrade ocean
+
+Local changes in the ocean are stashed, a feature branch is left for main
+Only unpushed commits on the default branch still stop the run
+
 ## 4.28.2 - 2026-12-07
 
 ### Changed
