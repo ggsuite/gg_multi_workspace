@@ -88,7 +88,7 @@ void main() {
       test('lists the registered orgs and the org folders once', () async {
         expect(await host().knownOrgs(), [
           'ggsuite',
-          'audanika-private',
+          'acme-private',
           'othersuite',
           'tssuite',
         ]);
@@ -121,12 +121,12 @@ void main() {
       test('offers the Dart names of the DNA repos for Dart', () {
         final candidates = host().dnaCandidates(RepoSpec.example());
         expect(candidates.map((c) => c.label), [
-          'dna_audanika_private',
+          'dna_acme_private',
           'dna_ggsuite',
           'dna_tssuite',
         ]);
         expect(candidates.map((c) => c.ref), [
-          'dna_audanika_private',
+          'dna_acme_private',
           'dna_ggsuite',
           'dna_tssuite',
         ]);
@@ -143,13 +143,13 @@ void main() {
       });
 
       test('refers to unpublished layers by their git remote', () {
-        const dartUrl = 'git@github.com:audanika-private/dna_audanika.git';
+        const dartUrl = 'git@github.com:acme-private/dna_acme.git';
         const tsUrl = 'https://github.com/tssuite/dna_ts_private.git';
-        gitRemote('.ocean/audanika-private/dna_audanika', dartUrl);
+        gitRemote('.ocean/acme-private/dna_acme', dartUrl);
         gitRemote('.ocean/tssuite/dna_ts_private', tsUrl);
 
         final dart = host().dnaCandidates(RepoSpec.example()).first;
-        expect(dart.label, 'dna_audanika_private');
+        expect(dart.label, 'dna_acme_private');
         expect(dart.ref, dartUrl);
 
         final ts = host()
@@ -176,15 +176,12 @@ void main() {
 
       test('finds a layer by its git remote, ssh or https', () {
         gitRemote(
-          '.ocean/audanika-private/dna_audanika',
-          'git@github.com:audanika-private/dna_audanika.git',
+          '.ocean/acme-private/dna_acme',
+          'git@github.com:acme-private/dna_acme.git',
         );
-        final dir = p.join(ocean, 'audanika-private', 'dna_audanika');
-        expect(
-          dirOf('https://github.com/Audanika-Private/dna_audanika.git'),
-          dir,
-        );
-        expect(dirOf('git@github.com:audanika-private/dna_audanika'), dir);
+        final dir = p.join(ocean, 'acme-private', 'dna_acme');
+        expect(dirOf('https://github.com/Acme-Private/dna_acme.git'), dir);
+        expect(dirOf('git@github.com:acme-private/dna_acme'), dir);
       });
 
       test('finds a layer by an npm git+https url', () {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.29.1 - 2026-12-30
+
+### Changed
+
+- Use placeholder names in the tests
+
 ## 4.29.0 - 2026-12-10
 
 ### Added

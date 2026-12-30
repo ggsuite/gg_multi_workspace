@@ -293,10 +293,10 @@ packages:
     dependency: "direct main"
     description:
       name: gg_create_repo
-      sha256: e489c33111352763958aa28a34ddd83b49e4b487f856c01d9ffdecc53653cb73
+      sha256: "8d3c9350e054cf1e9135feb829ea001f937ec3babc72b42b22dc9ccef9ed18d2"
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.5"
+    version: "0.0.6"
   gg_direct_json:
     dependency: transitive
     description:
